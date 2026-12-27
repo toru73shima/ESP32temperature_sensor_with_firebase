@@ -116,6 +116,7 @@ FIREBASE_EMAIL: Authenticated Firebase user email
 FIREBASE_PASSWORD: Authenticated Firebase user password
 ```
 Run pruneHistory4Months manually once to verify execution logs, then open Triggers → Add Trigger and schedule pruneHistory4Months on a Time-driven → Week timer (e.g., Sunday midnight).
+
 License
 
 MIT
