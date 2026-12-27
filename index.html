@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌡️</text></svg>" />
+  <title>温度モニター（6ch・ラベル編集対応）</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: -apple-system, sans-serif; margin: 12px; background: #f4f6f8; color: #222; }
+    .toolbar { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      background: #fff; border: 1px solid #d0d7de; border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn.active { background: #007aff; color: #fff; border-color: #007aff; }
+    .btn.primary { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+    .num-group { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #444; }
+    .num-input {
+      width: 60px; padding: 3px 8px; border: 1px solid #cbd5e1; border-radius: 8px;
+      font-size: 13px; background: #fff; color: #222;
+    }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (min-width: 768px) {
+      .grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    .card {
+      background: #fff; border-radius: 10px; padding: 9px 11px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08); border-left: 5px solid #ccc;
+      opacity: 0.45; cursor: pointer; transition: opacity 0.15s;
+    }
+    .card.active { opacity: 1; background: #fff; }
+    .ch-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #555; font-weight: 700; }
+    .ch-sub { font-size: 10px; color: #999; font-weight: 500; margin-left: auto; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .temp { font-size: 22px; font-weight: 700; margin: 2px 0; }
+    .time { font-size: 11px; color: #888; }
+
+    /* スマホ・PC別 固定縦サイズ */
+    .chart-box {
+      background: #fff; border-radius: 12px; padding: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      height: 280px; display: flex; flex-direction: column; box-sizing: border-box;
+    }
+    @media (min-width: 768px) {
+      .chart-box { height: 420px; }
+    }
+    .chart-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: #555; margin-bottom: 6px; font-weight: 600;
+      gap: 8px; flex-wrap: wrap; flex-shrink: 0;
+    }
+    .chart-canvas-wrap { position: relative; flex: 1; min-height: 0; width: 100%; }
+    .chart-canvas-wrap canvas { width: 100% !important; height: 100% !important; }
+
+    /* ログイン画面 */
+    .auth-backdrop {
+      position: fixed; inset: 0; background: #f4f6f8;
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 1000;
+    }
+    .auth-backdrop.open { display: flex; }
+    .auth-card {
+      background: #fff; border-radius: 14px; width: 100%; max-width: 360px;
+      padding: 20px; box-shadow: 0 10px 28px rgba(0,0,0,0.12); display: grid; gap: 10px;
+    }
+    .auth-card h2 { margin: 0 0 4px; font-size: 18px; }
+    .auth-card input {
+      padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px;
+    }
+    .auth-error { color: #cf222e; font-size: 12px; min-height: 16px; }
+    .user-email { font-size: 11px; color: #666; margin-left: auto; }
+
+    /* ラベル編集モーダル */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+      display: none; align-items: center; justify-content: center; padding: 14px; z-index: 999;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 14px; width: 100%; max-width: 440px;
+      max-height: 85vh; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.22);
+    }
+    .modal-header { padding: 12px 14px; border-bottom: 1px solid #e5e7eb; font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { padding: 12px 14px; overflow-y: auto; display: grid; gap: 8px; }
+    .label-row { display: flex; align-items: center; gap: 8px; }
+    .label-row .key { width: 52px; font-size: 12px; font-weight: 700; color: #444; display: flex; align-items: center; gap: 5px; }
+    .label-row input {
+      flex: 1; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px;
+    }
+    .modal-footer {
+      padding: 10px 14px; border-top: 1px solid #e5e7eb;
+      display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="auth-backdrop open" id="authModal">
+    <form class="auth-card" id="loginForm">
+      <h2>温度モニター ログイン</h2>
+      <input type="email" id="loginEmail" placeholder="メールアドレス" required autocomplete="username" />
+      <input type="password" id="loginPassword" placeholder="パスワード" required autocomplete="current-password" />
+      <button class="btn primary" type="submit" id="btnLogin">ログイン</button>
+      <div class="auth-error" id="authError"></div>
+    </form>
+  </div>
+
+  <div class="toolbar" id="topToolbar">
+    <label class="num-group">
+      表示件数
+      <input class="num-input" type="number" id="pointLimit" value="240" min="2" max="2500" step="1" />
+    </label>
+    <button class="btn primary" id="btnApplyLimit">適用</button>
+    <span class="user-email" id="userEmail"></span>
+    <button class="btn" id="btnLogout">ログアウト</button>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn" id="btnAll">全6ch表示</button>
+    <button class="btn" id="btnOnlyFirst">ch01のみ</button>
+    <button class="btn" id="btnReload">履歴再取得</button>
+    <button class="btn primary" id="btnEditLabels">ラベル編集</button>
+  </div>
+
+  <div class="grid" id="cards"></div>
+
+  <div class="chart-box">
+    <div class="chart-head">
+      <span id="chartTitle">表示件数: 各ch直近 240 件</span>
+      <span id="statusText">ログイン待機中...</span>
+    </div>
+    <div class="chart-canvas-wrap">
+      <canvas id="tempChart"></canvas>
+    </div>
+  </div>
+
+  <!-- ラベル編集モーダル -->
+  <div class="modal-backdrop" id="labelModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>チャンネル表示名の編集</span>
+        <button class="btn" id="btnCloseModal">閉じる</button>
+      </div>
+      <div class="modal-body" id="labelInputs"></div>
+      <div class="modal-footer">
+        <button class="btn" id="btnResetLabels">初期値に戻す</button>
+        <button class="btn primary" id="btnSaveLabels">保存（端末＋Firebase）</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getDatabase, ref, onValue, query, orderByChild, limitToLast, get, set, off
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "your-project-id.firebaseapp.com",
+      databaseURL: "https://your-project-id-default-rtdb.region.firebasedatabase.app",
+      projectId: "your-project-id"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    // 6チャンネル構成
+    const CHANNEL_COLORS = {
+      ch01: "#e6194b",
+      ch02: "#3cb44b",
+      ch03: "#0082c8",
+      ch04: "#f58231",
+      ch05: "#911eb4",
+      ch06: "#46f0f0"
+    };
+    const CHANNELS = Object.keys(CHANNEL_COLORS);
+    const STORAGE_KEY = "temp_monitor_channel_labels_v1";
+    const DEFAULT_LIMIT = 240;
+    const MAX_LIMIT = 2500;
+
+    let channelLabels = Object.fromEntries(CHANNELS.map(ch => [ch, ch]));
+    let dbStarted = false;
+    let labelsRef = null;
+    let latestRef = null;
+
+    function loadLocalLabels() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        CHANNELS.forEach(ch => {
+          if (typeof parsed[ch] === "string" && parsed[ch].trim() !== "") {
+            channelLabels[ch] = parsed[ch].trim();
+          }
+        });
+      } catch (_) {}
+    }
+
+    function saveLocalLabels() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(channelLabels));
+    }
+
+    function getLabel(ch) {
+      const name = channelLabels[ch];
+      return name && name.trim() ? name.trim() : ch;
+    }
+
+    function applyLabelsToUI() {
+      CHANNELS.forEach(ch => {
+        const card = document.getElementById(`card-${ch}`);
+        if (!card) return;
+        const label = getLabel(ch);
+        card.querySelector(".ch-name").textContent = label;
+        card.querySelector(".ch-sub").textContent = label !== ch ? ch : "";
+      });
+      document.getElementById("btnOnlyFirst").textContent = `${getLabel("ch01")}のみ`;
+      renderChart();
+    }
+
+    const activeChannels = new Set(["ch01", "ch02", "ch03", "ch04", "ch05", "ch06"]);
+    let pointLimit = DEFAULT_LIMIT;
+    const cache = new Map();
+
+    function getPointLimit() {
+      const el = document.getElementById("pointLimit");
+      const n = Math.floor(Number(el.value));
+      if (!Number.isFinite(n) || n < 2) {
+        el.value = String(DEFAULT_LIMIT);
+        return DEFAULT_LIMIT;
+      }
+      const clamped = Math.min(n, MAX_LIMIT);
+      el.value = String(clamped);
+      return clamped;
+    }
+
+    function fmtTime(sec, includeDate = false) {
+      const d = new Date(sec * 1000);
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      if (!includeDate) return `${hh}:${mm}`;
+      const mo = String(d.getMonth() + 1).padStart(2, "0");
+      const da = String(d.getDate()).padStart(2, "0");
+      return `${mo}/${da} ${hh}:${mm}`;
+    }
+
+    const cardsEl = document.getElementById("cards");
+    CHANNELS.forEach(ch => {
+      const color = CHANNEL_COLORS[ch];
+      const div = document.createElement("div");
+      div.className = "card" + (activeChannels.has(ch) ? " active" : "");
+      div.id = `card-${ch}`;
+      div.style.borderLeftColor = color;
+      div.innerHTML = `
+        <div class="ch-row">
+          <span class="dot" style="background:${color}"></span>
+          <span class="ch-name">${ch}</span>
+          <span class="ch-sub"></span>
+        </div>
+        <div class="temp">--.- ℃</div>
+        <div class="time">待機中</div>
+      `;
+      div.onclick = () => toggleChannel(ch);
+      cardsEl.appendChild(div);
+    });
+
+    const zeroLinePlugin = {
+      id: "zeroLinePlugin",
+      beforeDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const yScale = scales?.y;
+        if (!chartArea || !yScale) return;
+        const yZero = yScale.getPixelForValue(0);
+        if (yZero < chartArea.top || yZero > chartArea.bottom) return;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, yZero);
+        ctx.lineTo(chartArea.right, yZero);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "rgba(34, 34, 34, 0.55)";
+        ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    const chart = new Chart(document.getElementById("tempChart"), {
+      type: "line",
+      data: { labels: [], datasets: [] },
+      plugins: [zeroLinePlugin],
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } }
+        },
+        scales: {
+          x: { ticks: { maxTicksLimit: 8 } },
+          y: {
+            min: -5,
+            max: 40,
+            grid: {
+              color: (ctx) => (ctx.tick && ctx.tick.value === 0 ? "rgba(34, 34, 34, 0.55)" : "rgba(0, 0, 0, 0.08)"),
+              lineWidth: (ctx) => (ctx.tick && ctx.tick.value === 0 ? 2.5 : 1)
+            }
+          }
+        }
+      }
+    });
+
+    function cacheKey(ch, limit) {
+      return `${ch}:${limit}`;
+    }
+
+    async function loadChannelHistory(ch, limit, force = false) {
+      const key = cacheKey(ch, limit);
+      if (!force && cache.has(key)) return cache.get(key);
+
+      const q = query(ref(db, `history/${ch}`), orderByChild("ts"), limitToLast(limit));
+      const snap = await get(q);
+
+      const rows = [];
+      snap.forEach(child => {
+        const v = child.val();
+        if (v && typeof v.temp === "number" && typeof v.ts === "number") {
+          rows.push({ ts: Number(v.ts), temp: Number(v.temp) });
+        }
+      });
+      rows.sort((a, b) => a.ts - b.ts);
+      const trimmed = rows.slice(-limit);
+
+      cache.set(key, trimmed);
+      return trimmed;
+    }
+
+    function renderChart() {
+      const visibleChs = CHANNELS.filter(ch => activeChannels.has(ch));
+
+      // 各チャンネルのキャッシュはすでに直近 pointLimit 件なので、合計件数で切り落とさず統合する
+      const tsSet = new Set();
+      const chMaps = new Map();
+
+      visibleChs.forEach(ch => {
+        const rows = cache.get(cacheKey(ch, pointLimit)) || [];
+        const m = new Map();
+        rows.forEach(r => {
+          m.set(r.ts, r.temp);
+          tsSet.add(r.ts);
+        });
+        chMaps.set(ch, m);
+      });
+
+      const allTs = Array.from(tsSet).sort((a, b) => a - b);
+      const includeDate = allTs.length >= 2 && (allTs[allTs.length - 1] - allTs[0]) >= 86400;
+
+      chart.data.labels = allTs.map(ts => fmtTime(ts, includeDate));
+      chart.data.datasets = visibleChs.map(ch => {
+        const color = CHANNEL_COLORS[ch];
+        const m = chMaps.get(ch);
+        return {
+          label: getLabel(ch),
+          data: allTs.map(ts => (m && m.has(ts) ? m.get(ts) : null)),
+          borderColor: color,
+          backgroundColor: color,
+          borderWidth: 2,
+          pointRadius: allTs.length > 300 ? 0 : 1.5,
+          tension: 0.2,
+          spanGaps: true
+        };
+      });
+
+      document.getElementById("chartTitle").textContent = `表示件数: 各ch直近 ${pointLimit} 件`;
+      chart.update();
+    }
+
+    async function ensureAndRender(force = false) {
+      if (!auth.currentUser) return;
+      const statusEl = document.getElementById("statusText");
+      statusEl.textContent = "取得中...";
+      try {
+        const targets = Array.from(activeChannels).filter(ch => force || !cache.has(cacheKey(ch, pointLimit)));
+        if (targets.length > 0) {
+          await Promise.all(targets.map(ch => loadChannelHistory(ch, pointLimit, force)));
+        }
+        renderChart();
+        statusEl.textContent = `更新済 (${fmtTime(Math.floor(Date.now() / 1000))})`;
+      } catch (e) {
+        console.error("履歴取得エラー:", e);
+        statusEl.textContent = "取得エラー";
+      }
+    }
+
+    // ラベル編集モーダル
+    const modal = document.getElementById("labelModal");
+    const labelInputsEl = document.getElementById("labelInputs");
+
+    function openLabelModal() {
+      labelInputsEl.innerHTML = "";
+      CHANNELS.forEach(ch => {
+        const row = document.createElement("div");
+        row.className = "label-row";
+        row.innerHTML = `
+          <div class="key"><span class="dot" style="background:${CHANNEL_COLORS[ch]}"></span>${ch}</div>
+          <input type="text" data-ch="${ch}" value="${escapeAttr(getLabel(ch))}" placeholder="${ch}" maxlength="24" />
+        `;
+        labelInputsEl.appendChild(row);
+      });
+      modal.classList.add("open");
+    }
+
+    function escapeAttr(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    }
+
+    document.getElementById("btnEditLabels").onclick = openLabelModal;
+    document.getElementById("btnCloseModal").onclick = () => modal.classList.remove("open");
+    modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("open"); };
+
+    document.getElementById("btnResetLabels").onclick = () => {
+      labelInputsEl.querySelectorAll("input").forEach(inp => { inp.value = inp.dataset.ch; });
+    };
+
+    document.getElementById("btnSaveLabels").onclick = async () => {
+      const nextLabels = {};
+      labelInputsEl.querySelectorAll("input").forEach(inp => {
+        const ch = inp.dataset.ch;
+        const val = inp.value.trim();
+        nextLabels[ch] = val || ch;
+      });
+      channelLabels = nextLabels;
+      saveLocalLabels();
+      applyLabelsToUI();
+      modal.classList.remove("open");
+
+      if (!auth.currentUser) return;
+      try {
+        await set(ref(db, "config/labels"), channelLabels);
+      } catch (e) {
+        console.warn("Firebaseラベル同期スキップ:", e);
+      }
+    };
+
+    document.getElementById("btnApplyLimit").onclick = async () => {
+      pointLimit = getPointLimit();
+      await ensureAndRender(false);
+    };
+
+    document.getElementById("pointLimit").addEventListener("keydown", async (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        pointLimit = getPointLimit();
+        await ensureAndRender(false);
+      }
+    });
+
+    async function toggleChannel(ch) {
+      if (activeChannels.has(ch)) {
+        if (activeChannels.size === 1) return;
+        activeChannels.delete(ch);
+        document.getElementById(`card-${ch}`).classList.remove("active");
+        renderChart();
+      } else {
+        activeChannels.add(ch);
+        document.getElementById(`card-${ch}`).classList.add("active");
+        await ensureAndRender(false);
+      }
+    }
+
+    document.getElementById("btnAll").onclick = async () => {
+      CHANNELS.forEach(ch => {
+        activeChannels.add(ch);
+        document.getElementById(`card-${ch}`).classList.add("active");
+      });
+      await ensureAndRender(false);
+    };
+
+    document.getElementById("btnOnlyFirst").onclick = async () => {
+      activeChannels.clear();
+      activeChannels.add("ch01");
+      CHANNELS.forEach(ch => {
+        document.getElementById(`card-${ch}`).classList.toggle("active", ch === "ch01");
+      });
+      await ensureAndRender(false);
+    };
+
+    document.getElementById("btnReload").onclick = async () => {
+      await ensureAndRender(true);
+    };
+
+    function startDbListeners() {
+      if (dbStarted) return;
+      dbStarted = true;
+
+      labelsRef = ref(db, "config/labels");
+      onValue(labelsRef, (snapshot) => {
+        const remote = snapshot.val();
+        if (!remote) return;
+        CHANNELS.forEach(ch => {
+          if (typeof remote[ch] === "string" && remote[ch].trim() !== "") {
+            channelLabels[ch] = remote[ch].trim();
+          }
+        });
+        saveLocalLabels();
+        applyLabelsToUI();
+      }, (err) => console.warn("ラベル購読エラー:", err));
+
+      latestRef = ref(db, "latest");
+      onValue(latestRef, (snapshot) => {
+        const data = snapshot.val() || {};
+        let dirty = false;
+
+        CHANNELS.forEach(ch => {
+          const item = data[ch];
+          if (!item) return;
+
+          const card = document.getElementById(`card-${ch}`);
+          if (!card) return;
+          card.querySelector(".temp").textContent = `${Number(item.temp).toFixed(1)} ℃`;
+          card.querySelector(".time").textContent = fmtTime(item.ts) + " 更新";
+
+          if (activeChannels.has(ch) && typeof item.ts === "number" && typeof item.temp === "number") {
+            const rows = cache.get(cacheKey(ch, pointLimit));
+            if (rows) {
+              const ts = Number(item.ts);
+              const temp = Number(item.temp);
+              const last = rows[rows.length - 1];
+              if (!last || last.ts !== ts) {
+                rows.push({ ts, temp });
+                if (rows.length > pointLimit) rows.shift();
+                dirty = true;
+              } else if (last.temp !== temp) {
+                last.temp = temp;
+                dirty = true;
+              }
+            }
+          }
+        });
+
+        if (dirty) renderChart();
+      }, (err) => {
+        console.error("latest購読エラー:", err);
+        document.getElementById("statusText").textContent = "権限エラー";
+      });
+
+      ensureAndRender(false);
+    }
+
+    function stopDbListeners() {
+      if (labelsRef) { off(labelsRef); labelsRef = null; }
+      if (latestRef) { off(latestRef); latestRef = null; }
+      dbStarted = false;
+      cache.clear();
+    }
+
+    document.getElementById("loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("authError");
+      errEl.textContent = "";
+      const email = document.getElementById("loginEmail").value.trim();
+      const pass = document.getElementById("loginPassword").value;
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+      } catch (err) {
+        errEl.textContent = `ログイン失敗: ${err.code || err.message}`;
+      }
+    };
+
+    document.getElementById("btnLogout").onclick = async () => {
+      await signOut(auth);
+    };
+
+    loadLocalLabels();
+    applyLabelsToUI();
+
+    onAuthStateChanged(auth, (user) => {
+      const authModal = document.getElementById("authModal");
+      const userEmailEl = document.getElementById("userEmail");
+      if (user) {
+        authModal.classList.remove("open");
+        userEmailEl.textContent = user.email || "";
+        startDbListeners();
+      } else {
+        stopDbListeners();
+        userEmailEl.textContent = "";
+        document.getElementById("statusText").textContent = "ログイン待機中...";
+        authModal.classList.add("open");
+      }
+    });
+  </script>
+</body>
+</html>
