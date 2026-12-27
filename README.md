@@ -81,7 +81,7 @@ Register a Web App in Project Settings and copy your Firebase configuration obje
   }
 }
 ```
-3. Deploy the Web UI
+## 3. Deploy the Web UI
 
 Open public/index.html (or index.html) and replace the placeholder credentials in firebaseConfig with your own Firebase project values:
 
@@ -92,7 +92,7 @@ Open public/index.html (or index.html) and replace the placeholder credentials i
   projectId: "your-project-id"
 };
 ```
-Deploy to Firebase Hosting (or any static web host):
+## Deploy to Firebase Hosting (or any static web host):
 ```firebase login
 firebase init hosting
 firebase deploy --only hosting
@@ -101,7 +101,7 @@ Automated 4-Month Data Retention (Google Apps Script)
 
 To prevent unbounded database growth, a scheduled Google Apps Script (pruneHistory4Months) deletes records under history/ch01–history/ch06 older than 4 calendar months (KEEP_MONTHS = 4).
 
-Setup Steps
+## Setup Steps
 Create a new project at Google Apps Script.
 Paste the pruning script (pruneHistory4Months) and set the runtime constants:
 ```DB_URL: Your Realtime Database URL
@@ -117,6 +117,6 @@ FIREBASE_PASSWORD: Authenticated Firebase user password
 ```
 Run pruneHistory4Months manually once to verify execution logs, then open Triggers → Add Trigger and schedule pruneHistory4Months on a Time-driven → Week timer (e.g., Sunday midnight).
 
-License
+## License
 
 MIT
