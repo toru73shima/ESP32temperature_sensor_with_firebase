@@ -90,7 +90,7 @@ Open public/index.html (or index.html) and replace the placeholder credentials i
 const firebaseConfig = {
   apiKey: "YOUR_FIREBASE_API_KEY",
   authDomain: "your-project-id.firebaseapp.com",
-  databaseURL: "[https://your-project-id-default-rtdb.region.firebasedatabase.app](https://your-project-id-default-rtdb.region.firebasedatabase.app)",
+  databaseURL: "https://your-project-id-default-rtdb.region.firebasedatabase.app",
   projectId: "your-project-id"
 };
 
