@@ -59,3 +59,63 @@ Enable Realtime Database and note your database URL.
 Register a Web App in Project Settings and copy your Firebase configuration object.
 2. Realtime Database Rules
 
+```{
+  "rules": {
+    ".read": "auth != null",
+    "latest": {
+      ".write": "auth != null"
+    },
+    "config": {
+      "labels": {
+        ".write": "auth != null"
+      }
+    },
+    "history": {
+      "$ch": {
+        ".indexOn": ["ts"],
+        "$pushId": {
+          ".write": "auth != null"
+        }
+      }
+    }
+  }
+}
+```
+3. Deploy the Web UI
+
+Open public/index.html (or index.html) and replace the placeholder credentials in firebaseConfig with your own Firebase project values:
+
+```const firebaseConfig = {
+  apiKey: "YOUR_FIREBASE_API_KEY",
+  authDomain: "your-project-id.firebaseapp.com",
+  databaseURL: "https://your-project-id-default-rtdb.region.firebasedatabase.app",
+  projectId: "your-project-id"
+};
+```
+Deploy to Firebase Hosting (or any static web host):
+```firebase login
+firebase init hosting
+firebase deploy --only hosting
+```
+Automated 4-Month Data Retention (Google Apps Script)
+
+To prevent unbounded database growth, a scheduled Google Apps Script (pruneHistory4Months) deletes records under history/ch01–history/ch06 older than 4 calendar months (KEEP_MONTHS = 4).
+
+Setup Steps
+Create a new project at Google Apps Script.
+Paste the pruning script (pruneHistory4Months) and set the runtime constants:
+```DB_URL: Your Realtime Database URL
+KEEP_MONTHS = 4
+BATCH_LIMIT = 500
+MAX_PER_CH = 4000 (comfortably covers ~2,016 records/week per channel at 5-minute intervals)
+DRY_RUN = false
+```
+Open Project Settings → Script Properties and add:
+```FIREBASE_API_KEY: Your Web API Key
+FIREBASE_EMAIL: Authenticated Firebase user email
+FIREBASE_PASSWORD: Authenticated Firebase user password
+```
+Run pruneHistory4Months manually once to verify execution logs, then open Triggers → Add Trigger and schedule pruneHistory4Months on a Time-driven → Week timer (e.g., Sunday midnight).
+License
+
+MIT
