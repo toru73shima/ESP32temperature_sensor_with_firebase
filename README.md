@@ -118,3 +118,10 @@ FIREBASE_EMAIL: Authenticated Firebase user email
 FIREBASE_PASSWORD: Authenticated Firebase user password
 Run pruneHistory4Months manually once to verify execution logs, then open Triggers → Add Trigger and schedule pruneHistory4Months on a Time-driven → Week timer (e.g., Sunday midnight).
 
+License
+
+MIT
+
+### 補足ポイント
+* コードブロック（JSON / JS / Bash）や内側の三重バッククォートもそのまま `README.md` に貼り付けて正しく描画されます。
+* 必要であれば、この `README.md` 内に ESP32-C3 側の配線やファームウェアリポジトリへのリンク欄も追加できます。
