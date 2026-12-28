@@ -21,18 +21,27 @@ ESP32-C3 温度モニター（`index.html` / `export.html`）向けに、Firebas
 3. 最初はロックモードで作成します。
 4. 「ルール」タブを開き、以下のルールを設定して「公開」します。
 
-```json
-{
+```{
   "rules": {
+    ".read": false,
+    ".write": false,
     "latest": {
       ".read": "auth != null",
-      ".write": "auth != null"
+      "$ch": {
+        ".validate": "newData.hasChildren(['temp', 'ts']) && newData.child('temp').isNumber() && newData.child('ts').isNumber()",
+        ".write": "auth != null && newData.child('temp').val() > -126 && newData.child('temp').val() < 100"
+      }
     },
     "history": {
+      ".read": "auth != null",
       "$ch": {
-        ".indexOn": ["ts"],
-        ".read": "auth != null",
-        ".write": "auth != null"
+        ".indexOn": [
+          "ts"
+        ],
+        "$ts": {
+          ".validate": "newData.hasChildren(['temp', 'ts']) && newData.child('temp').isNumber() && newData.child('ts').isNumber()",
+          ".write": "auth != null && (newData.val() == null || (newData.child('temp').val() > -126 && newData.child('temp').val() < 100))"
+        }
       }
     },
     "config": {
