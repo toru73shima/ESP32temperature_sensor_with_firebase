@@ -61,25 +61,36 @@ Register a Web App in Project Settings and copy your Firebase configuration obje
 
 ```{
   "rules": {
-    ".read": "auth != null",
+    ".read": false,
+    ".write": false,
     "latest": {
-      ".write": "auth != null"
-    },
-    "config": {
-      "labels": {
-        ".write": "auth != null"
+      ".read": "auth != null",
+      "$ch": {
+        ".validate": "newData.hasChildren(['temp', 'ts']) && newData.child('temp').isNumber() && newData.child('ts').isNumber()",
+        ".write": "auth != null && newData.child('temp').val() > -126 && newData.child('temp').val() < 100"
       }
     },
     "history": {
+      ".read": "auth != null",
       "$ch": {
-        ".indexOn": ["ts"],
-        "$pushId": {
-          ".write": "auth != null"
+        ".indexOn": [
+          "ts"
+        ],
+        "$ts": {
+          ".validate": "newData.hasChildren(['temp', 'ts']) && newData.child('temp').isNumber() && newData.child('ts').isNumber()",
+          ".write": "auth != null && (newData.val() == null || (newData.child('temp').val() > -126 && newData.child('temp').val() < 100))"
         }
+      }
+    },
+    "config": {
+      "labels": {
+        ".read": "auth != null",
+        ".write": "auth != null"
       }
     }
   }
 }
+
 ```
 ## 3. Deploy the Web UI
 
