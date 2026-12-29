@@ -34,7 +34,7 @@ DallasTemperature sensors(&oneWire);
 String kotaiID = "2";
 float thresholdTemp = 28.0;
 unsigned long sleepSec = 300;
-String WIFI_SSID = "SSIDF";
+String WIFI_SSID = "SSID";
 String WIFI_PASSWORD = "PASS";
 String FIREBASE_URL = "https://YOUR_FIREBASE_URL.firebasedatabase.app";
 String FIREBASE_AUTH = "FIREBASE_Database_secret";
@@ -500,10 +500,12 @@ void startConfigPortal() {
   initLittleFS();
   digitalWrite(LED_PIN, HIGH);
 
-  const char* apSsid = "ESP32_Config_AP";
+  String cleanId = kotaiID;
+  cleanId.trim();
+  String apSsid = cleanId.length() > 0 ? ("ESP32_Config_AP_" + cleanId) : "ESP32_Config_AP";
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(apSsid);
-  Serial.printf("AP起動: SSID=%s IP=%s\n", apSsid, WiFi.softAPIP().toString().c_str());
+  WiFi.softAP(apSsid.c_str());
+  Serial.printf("AP起動: SSID=%s IP=%s\n", apSsid.c_str(), WiFi.softAPIP().toString().c_str());
 
   WIFI_IP_TEXT = "-";
   WIFI_RSSI_HTML = rssiToHtml(-999, false);
