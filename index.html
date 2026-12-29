@@ -109,7 +109,7 @@
   <div class="toolbar" id="topToolbar">
     <label class="num-group">
       表示件数
-      <input class="num-input" type="number" id="pointLimit" value="240" min="2" max="2500" step="1" />
+      <input class="num-input" type="number" id="pointLimit" value="280" min="2" max="2500" step="1" />
     </label>
     <button class="btn primary" id="btnApplyLimit">適用</button>
     <span class="user-email" id="userEmail"></span>
@@ -118,16 +118,16 @@
 
   <div class="toolbar">
     <button class="btn" id="btnAll">全6ch表示</button>
-    <button class="btn" id="btnOnlyFirst">ch01のみ</button>
     <button class="btn" id="btnReload">履歴再取得</button>
     <button class="btn primary" id="btnEditLabels">ラベル編集</button>
+    <button class="btn" type="button" onclick="location.href='./export.html'">Data Export</button>
   </div>
 
   <div class="grid" id="cards"></div>
 
   <div class="chart-box">
     <div class="chart-head">
-      <span id="chartTitle">表示件数: 各ch直近 240 件</span>
+      <span id="chartTitle">表示件数: 各ch直近 280 件</span>
       <span id="statusText">ログイン待機中...</span>
     </div>
     <div class="chart-canvas-wrap">
@@ -160,10 +160,10 @@
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     const firebaseConfig = {
-      apiKey: "YOUR_FIREBASE_API_KEY",
-      authDomain: "your-project-id.firebaseapp.com",
-      databaseURL: "https://your-project-id-default-rtdb.region.firebasedatabase.app",
-      projectId: "your-project-id"
+      apiKey: "AIzaSyBJZi5HYCU_ltATG0ZY5OgQ76JXvPx9924",
+      authDomain: "esp32temp-monitor.firebaseapp.com",
+      databaseURL: "https://esp32temp-monitor-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "esp32temp-monitor"
     };
 
     const app = initializeApp(firebaseConfig);
@@ -181,7 +181,7 @@
     };
     const CHANNELS = Object.keys(CHANNEL_COLORS);
     const STORAGE_KEY = "temp_monitor_channel_labels_v1";
-    const DEFAULT_LIMIT = 240;
+    const DEFAULT_LIMIT = 280;
     const MAX_LIMIT = 2500;
 
     let channelLabels = Object.fromEntries(CHANNELS.map(ch => [ch, ch]));
@@ -219,7 +219,6 @@
         card.querySelector(".ch-name").textContent = label;
         card.querySelector(".ch-sub").textContent = label !== ch ? ch : "";
       });
-      document.getElementById("btnOnlyFirst").textContent = `${getLabel("ch01")}のみ`;
       renderChart();
     }
 
@@ -358,9 +357,8 @@
       });
 
       const allTs = Array.from(tsSet).sort((a, b) => a - b);
-      const includeDate = allTs.length >= 2 && (allTs[allTs.length - 1] - allTs[0]) >= 86400;
-
-      chart.data.labels = allTs.map(ts => fmtTime(ts, includeDate));
+      
+      chart.data.labels = allTs.map(ts => fmtTime(ts, false));
       chart.data.datasets = visibleChs.map(ch => {
         const color = CHANNEL_COLORS[ch];
         const m = chMaps.get(ch);
@@ -481,15 +479,6 @@
       await ensureAndRender(false);
     };
 
-    document.getElementById("btnOnlyFirst").onclick = async () => {
-      activeChannels.clear();
-      activeChannels.add("ch01");
-      CHANNELS.forEach(ch => {
-        document.getElementById(`card-${ch}`).classList.toggle("active", ch === "ch01");
-      });
-      await ensureAndRender(false);
-    };
-
     document.getElementById("btnReload").onclick = async () => {
       await ensureAndRender(true);
     };
@@ -522,8 +511,13 @@
 
           const card = document.getElementById(`card-${ch}`);
           if (!card) return;
-          card.querySelector(".temp").textContent = `${Number(item.temp).toFixed(1)} ℃`;
-          card.querySelector(".time").textContent = fmtTime(item.ts) + " 更新";
+          const tsNum = Number(item.ts);
+          card.querySelector(".temp").textContent = Number.isFinite(Number(item.temp))
+            ? `${Number(item.temp).toFixed(1)} ℃`
+            : "--.- ℃";
+          card.querySelector(".time").textContent = Number.isFinite(tsNum) && tsNum > 0
+            ? `${fmtTime(tsNum, true)} 更新`
+            : "時刻不明";
 
           if (activeChannels.has(ch) && typeof item.ts === "number" && typeof item.temp === "number") {
             const rows = cache.get(cacheKey(ch, pointLimit));
