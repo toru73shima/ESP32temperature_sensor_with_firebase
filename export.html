@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Temperature CSV Export</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; }
+    .row {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .row > label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .channel-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 2px;
+    }
+    .channel-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+    }
+    .check-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      cursor: pointer;
+    }
+    .check-item input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+    }
+    .row input[type="datetime-local"],
+    .row input[type="number"],
+    .row select {
+      width: 100%;
+      max-width: 300px;
+      min-height: 40px;
+      box-sizing: border-box;
+    }
+    button { padding: 10px 16px; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <p><a href="./index.html">← Back to Monitor</a></p>
+  <h1>温度データ CSV Export</h1>
+
+  <div id="exportBox" hidden>
+    <div class="row">
+      <fieldset style="border: 0; padding: 0; margin: 0;">
+        <legend style="margin-bottom: 4px;">Channel:</legend>
+        <div class="channel-group" id="channelChecks">
+          <div class="channel-line">
+            <label class="check-item">
+              <input type="checkbox" id="allChannels" checked />
+              All (ch01–ch06)
+            </label>
+          </div>
+          <div class="channel-line">
+            <label class="check-item">
+              <input type="checkbox" class="ch-checkbox" value="ch01" checked />
+              ch01
+            </label>
+            <label class="check-item">
+              <input type="checkbox" class="ch-checkbox" value="ch02" checked />
+              ch02
+            </label>
+            <label class="check-item">
+              <input type="checkbox" class="ch-checkbox" value="ch03" checked />
+              ch03
+            </label>
+          </div>
+          <div class="channel-line">
+            <label class="check-item">
+              <input type="checkbox" class="ch-checkbox" value="ch04" checked />
+              ch04
+            </label>
+            <label class="check-item">
+              <input type="checkbox" class="ch-checkbox" value="ch05" checked />
+              ch05
+            </label>
+            <label class="check-item">
+              <input type="checkbox" class="ch-checkbox" value="ch06" checked />
+              ch06
+            </label>
+          </div>
+        </div>
+      </fieldset>
+      <label>From: <input id="fromDt" type="datetime-local" /></label>
+      <label>To: <input id="toDt" type="datetime-local" /></label>
+      <label>Limit per ch: <input id="limitInput" type="number" value="2500" min="1" max="50000" /></label>
+    </div>
+    <button id="downloadBtn" type="button">Download CSV</button>
+  </div>
+  <p id="status">Checking sign-in status...</p>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, onAuthStateChanged, setPersistence, browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getDatabase, ref, get, query, orderByChild, limitToLast
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBJZi5HYCU_ltATG0ZY5OgQ76JXvPx9924",
+      authDomain: "esp32temp-monitor.firebaseapp.com",
+      databaseURL: "https://esp32temp-monitor-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "esp32temp-monitor"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    const ALL_CHANNELS = ["ch01", "ch02", "ch03", "ch04", "ch05", "ch06"];
+    const exportBox = document.getElementById("exportBox");
+    const statusEl = document.getElementById("status");
+    const allCheckbox = document.getElementById("allChannels");
+    const chCheckboxes = Array.from(document.querySelectorAll(".ch-checkbox"));
+
+    function syncAllCheckbox() {
+      allCheckbox.checked = chCheckboxes.every((cb) => cb.checked);
+    }
+
+    allCheckbox.addEventListener("change", () => {
+      const checked = allCheckbox.checked;
+      chCheckboxes.forEach((cb) => {
+        cb.checked = checked;
+      });
+    });
+
+    chCheckboxes.forEach((cb) => {
+      cb.addEventListener("change", () => {
+        syncAllCheckbox();
+      });
+    });
+
+    try {
+      await setPersistence(auth, browserLocalPersistence);
+    } catch (err) {
+      console.warn("Persistence setup skipped:", err);
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        exportBox.hidden = true;
+        statusEl.innerHTML = 'Not signed in. <a href="./index.html">Sign in on Monitor</a>';
+        return;
+      }
+      exportBox.hidden = false;
+      statusEl.textContent = `Signed in: ${user.email || ""}`;
+    });
+
+    const pad = (n) => String(n).padStart(2, "0");
+    const formatLocal = (tsSec) => {
+      const d = new Date(tsSec * 1000);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+             `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    };
+    const escapeCsv = (v) => {
+      const s = String(v ?? "");
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+
+    document.getElementById("downloadBtn").addEventListener("click", async () => {
+      const selected = chCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value);
+      if (selected.length === 0) {
+        statusEl.textContent = "Please select at least one channel.";
+        return;
+      }
+
+      const isAll = allCheckbox.checked && selected.length === ALL_CHANNELS.length;
+      const chTag = isAll ? "all" : selected.join("-");
+      const limit = Math.max(1, Number(document.getElementById("limitInput").value) || 2500);
+      const fromSec = document.getElementById("fromDt").value
+        ? Math.floor(new Date(document.getElementById("fromDt").value).getTime() / 1000) : null;
+      const toSec = document.getElementById("toDt").value
+        ? Math.floor(new Date(document.getElementById("toDt").value).getTime() / 1000) : null;
+
+      statusEl.textContent = "Fetching...";
+      const labelsSnap = await get(ref(db, "config/labels"));
+      const labels = labelsSnap.exists() ? labelsSnap.val() : {};
+      const rows = [["channel", "label", "datetime", "ts", "temp_c"]];
+
+      for (const ch of selected) {
+        const q = query(ref(db, `history/${ch}`), orderByChild("ts"), limitToLast(limit));
+        const snap = await get(q);
+        if (!snap.exists()) continue;
+
+        snap.forEach((child) => {
+          const val = child.val() || {};
+          const ts = Number(val.ts);
+          if (!Number.isFinite(ts)) return;
+          if (fromSec !== null && ts < fromSec) return;
+          if (toSec !== null && ts > toSec) return;
+          rows.push([ch, labels[ch] || ch, formatLocal(ts), ts, val.temp]);
+        });
+      }
+
+      const csv = "\uFEFF" + rows.map((r) => r.map(escapeCsv).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `temperatures_${chTag}_${Date.now()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      statusEl.textContent = `Downloaded ${rows.length - 1} rows.`;
+    });
+  </script>
+</body>
+</html>
