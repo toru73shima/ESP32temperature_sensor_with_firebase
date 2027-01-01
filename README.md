@@ -59,7 +59,8 @@ Enable Realtime Database and note your database URL.
 Register a Web App in Project Settings and copy your Firebase configuration object.
 2. Realtime Database Rules
 
-```{
+```
+{
   "rules": {
     ".read": false,
     ".write": false,
